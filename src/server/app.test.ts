@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createApp } from "./app";
 import { openDb, recordEvent } from "./db";
+import { localDate } from "./notes";
 
 let dir: string;
 let db: Database;
@@ -19,24 +20,55 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+const app = () => createApp(db, join(dir, "notes"));
+const capture = (text: string) =>
+  app().request("/api/captures", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+
 test("health answers ok", async () => {
-  const res = await createApp(db).request("/health");
+  const res = await app().request("/health");
   expect(res.status).toBe(200);
   expect(await res.text()).toBe("ok");
 });
 
 test("events are counted by type, with zeros for types not seen", async () => {
-  expect(await (await createApp(db).request("/api/events/count")).json()).toEqual({ opened: 0 });
-  recordEvent(db, "opened");
-  recordEvent(db, "opened");
-  expect(await (await createApp(db).request("/api/events/count")).json()).toEqual({ opened: 2 });
+  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 0 });
+  recordEvent(db, "captured");
+  recordEvent(db, "captured");
+  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 2 });
+});
+
+test("a capture returns today's note including it", async () => {
+  const res = await capture("buy milk");
+  expect(res.status).toBe(200);
+  const note = (await res.json()) as { date: string; text: string };
+  expect(note.date).toBe(localDate(new Date()));
+  expect(note.text).toContain(" buy milk\n");
+});
+
+test("captures survive a restart, on screen and on disk, and each records a captured event", async () => {
+  await capture("first thought");
+  await capture("second thought");
+  db.close();
+  db = openDb(join(dir, "app.db")); // a fresh app over the same DATA_DIR
+
+  const note = (await (await app().request("/api/notes/today")).json()) as { text: string };
+  expect(note.text).toContain("first thought");
+  expect(note.text).toContain("second thought");
+  const file = readFileSync(join(dir, "notes", `${localDate(new Date())}.md`), "utf8");
+  expect(file).toContain("first thought");
+  expect(file).toContain("second thought");
+  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 2 });
 });
 
 test("stats prints the same format with no database at all", () => {
   const empty = mkdtempSync(join(tmpdir(), "stats-test-"));
   try {
     const p = Bun.spawnSync(["bun", "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: empty }, stdout: "pipe" });
-    expect(p.stdout.toString().trim()).toBe("opened 0");
+    expect(p.stdout.toString().trim()).toBe("captured 0");
   } finally {
     rmSync(empty, { recursive: true, force: true });
   }
