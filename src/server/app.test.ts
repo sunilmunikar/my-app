@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
@@ -69,4 +69,21 @@ test("stats prints the same format with no database at all", () => {
   } finally {
     rmSync(empty, { recursive: true, force: true });
   }
+});
+
+test("an empty capture is refused and records no event", async () => {
+  for (const text of ["", "  \n "]) {
+    const res = await capture(text);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Nothing to capture." });
+  }
+  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 0 });
+  expect(((await (await app().request("/api/notes/today")).json()) as { text: string }).text).toBe("");
+});
+
+test("a capture that cannot be written fails and records no event", async () => {
+  writeFileSync(join(dir, "notes"), ""); // a file where the notes folder should be
+  const res = await capture("lost?");
+  expect(res.status).toBe(500);
+  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 0 });
 });

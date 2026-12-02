@@ -29,8 +29,13 @@ export function readDailyNote(notesDir: string, now = new Date()): DailyNote {
   return { date, text: existsSync(path) ? readFileSync(path, "utf8") : "" };
 }
 
-/** Appends one capture line, `- HH:MM <text>`, to today's daily note, creating it if needed. */
-export function appendCapture(notesDir: string, text: string, now = new Date()): DailyNote {
+/**
+ * Appends one capture line, `- HH:MM <text>`, to today's daily note, creating it if needed.
+ * Returns null when the text is empty after normalizing: nothing is written.
+ */
+export function appendCapture(notesDir: string, text: string, now = new Date()): DailyNote | null {
+  const line = text.replace(/\s*[\r\n]+\s*/g, " ").trim(); // one capture is one line
+  if (line === "") return null;
   const date = localDate(now);
   const path = dailyNotePath(notesDir, date);
   mkdirSync(notesDir, { recursive: true });
@@ -39,7 +44,6 @@ export function appendCapture(notesDir: string, text: string, now = new Date()):
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
   }
-  const line = text.replace(/\s*[\r\n]+\s*/g, " "); // one capture is one line
   appendFileSync(path, `- ${localTime(now)} ${line}\n`);
   return readDailyNote(notesDir, now);
 }

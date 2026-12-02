@@ -10,8 +10,9 @@ export function createApp(db: Database, notesDir: string): Hono {
   app.get("/api/events/count", (c) => c.json(countEvents(db)));
   app.get("/api/notes/today", (c) => c.json(readDailyNote(notesDir)));
   app.post("/api/captures", async (c) => {
-    const { text } = await c.req.json<{ text: string }>();
-    const note = appendCapture(notesDir, text);
+    const body = await c.req.json<{ text?: unknown }>();
+    const note = appendCapture(notesDir, typeof body.text === "string" ? body.text : "");
+    if (!note) return c.json({ error: "Nothing to capture." }, 400);
     // The note is saved: a failed event write is logged, not reported, so a retry never duplicates it.
     try {
       recordEvent(db, "captured");

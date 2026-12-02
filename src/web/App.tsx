@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
+import { type DailyNote, saveCapture } from "./capture";
 import { isCaptureKey } from "./captureKey";
-
-type DailyNote = { date: string; text: string };
 
 // The home screen: today's daily note, and a one-line capture box opened with `n`.
 export function App() {
   const [note, setNote] = useState<DailyNote | null>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/notes/today")
@@ -26,14 +26,14 @@ export function App() {
   }, []);
 
   async function save() {
-    const res = await fetch("/api/captures", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: draft }),
-    });
-    if (!res.ok) return; // keep the draft; showing the error is a later slice
-    setNote(await res.json());
+    const result = await saveCapture(draft);
+    if ("error" in result) {
+      setError(result.error); // the box stays open with the draft in it
+      return;
+    }
+    setNote(result.note);
     setDraft("");
+    setError(null);
     setOpen(false);
   }
 
@@ -45,13 +45,21 @@ export function App() {
           autoFocus
           aria-label="Capture"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError(null);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") save();
             if (e.key === "Escape") setOpen(false);
           }}
           style={{ width: "100%", boxSizing: "border-box", fontSize: "1rem", padding: "0.5rem" }}
         />
+      )}
+      {open && error && (
+        <p role="alert" style={{ color: "#b00020", margin: "0.25rem 0 0" }}>
+          {error}
+        </p>
       )}
       {note && (
         <>
