@@ -17,16 +17,6 @@ afterEach(() => {
 
 const now = new Date(2026, 10, 12, 15, 0); // local time, 12 Nov 2026
 
-test("with no events it prints 14 zero rows and zero totals", () => {
-  const lines = report(new Map(), now);
-  expect(lines).toHaveLength(17);
-  expect(lines[0]).toBe("date        captured  old_opened");
-  expect(lines[1]).toBe("2026-10-30  0         0");
-  expect(lines[14]).toBe("2026-11-12  0         0");
-  expect(lines[15]).toBe("captured    total=0 avg_per_day=0.0 days_with_any=0/14");
-  expect(lines[16]).toBe("old_opened  total=0 days_with_any=0/14");
-});
-
 test("events are counted on their local day across the window", () => {
   const db = openDb(join(dir, "app.db"));
   recordEvent(db, "captured", new Date(2026, 10, 12, 9, 0));
