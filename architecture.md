@@ -29,7 +29,7 @@
   - A titled note (Phase 4) is `<Title>.md`, with characters that are invalid in file names on Windows, macOS or Linux replaced by `-`. It starts with `# <Title>`.
   - A note's created date: the date in a daily note's name; for a titled note, the date it was first created, recorded in SQLite.
 - **SQLite at `<DATA_DIR>/app.db`**, created on first start, never committed. Holds:
-  - Events: `note_captured` and `old_note_opened` (the note's id and the local date). `bun run stats` reads only these.
+  - Events: `captured` and `old_note_opened` (the note's id and the local date). `bun run stats` reads only these.
   - Phase 2: a search index of note text, rebuilt from the files on start and updated on each capture.
   - Phase 4: links between notes, derived from `[[...]]` in the files and rebuildable from them.
 - "Old" means a note created more than 7 days before the day it is opened. `old_note_opened` is written at most once per note per day.

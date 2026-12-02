@@ -1,9 +1,68 @@
-// The first screen. Phase 1 replaces this with the product's one most important action.
+import { useEffect, useState } from "react";
+import { isCaptureKey } from "./captureKey";
+
+type DailyNote = { date: string; text: string };
+
+// The home screen: today's daily note, and a one-line capture box opened with `n`.
 export function App() {
+  const [note, setNote] = useState<DailyNote | null>(null);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  useEffect(() => {
+    fetch("/api/notes/today")
+      .then((res) => res.json())
+      .then(setNote);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isCaptureKey(e)) return;
+      e.preventDefault(); // so the `n` is not typed into the box
+      setOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  async function save() {
+    const res = await fetch("/api/captures", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: draft }),
+    });
+    if (!res.ok) return; // keep the draft; showing the error is a later slice
+    setNote(await res.json());
+    setDraft("");
+    setOpen(false);
+  }
+
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 640, margin: "2rem auto", padding: "0 1rem" }}>
-      <h1>It runs.</h1>
-      <p>Phase 1 of your PRD replaces this screen.</p>
+      {open && (
+        <input
+          type="text"
+          autoFocus
+          aria-label="Capture"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") setOpen(false);
+          }}
+          style={{ width: "100%", boxSizing: "border-box", fontSize: "1rem", padding: "0.5rem" }}
+        />
+      )}
+      {note && (
+        <>
+          <h1>{note.date}</h1>
+          {note.text ? (
+            <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit" }}>{note.text}</pre>
+          ) : (
+            <p>Press n to capture.</p>
+          )}
+        </>
+      )}
     </main>
   );
 }
