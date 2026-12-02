@@ -21,3 +21,12 @@ export async function saveCapture(text: string, fetchFn: Fetch = fetch): Promise
     return { error: SAVE_FAILED };
   }
 }
+
+/** The capture box: whether it is open, what is typed in it, and the error to show under it. */
+export type CaptureBox = { open: boolean; draft: string; error: string | null };
+
+/** The box after a save: a failed save keeps it open with the typed text and shows the error. */
+export function afterSave(box: CaptureBox, result: { note: DailyNote } | { error: string }): CaptureBox {
+  if ("error" in result) return { ...box, error: result.error };
+  return { open: false, draft: "", error: null };
+}

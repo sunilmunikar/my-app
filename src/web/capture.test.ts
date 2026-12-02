@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { SAVE_FAILED, saveCapture } from "./capture";
+import { afterSave, SAVE_FAILED, saveCapture } from "./capture";
 
 const answering = (res: Response) => async () => res;
 
@@ -23,4 +23,15 @@ test("a request that never reaches the server shows the generic error, not a thr
     throw new TypeError("fetch failed");
   };
   expect(await saveCapture("hi", offline)).toEqual({ error: SAVE_FAILED });
+});
+
+const typed = { open: true, draft: "half a thought", error: null };
+
+test("a failed save keeps the box open with the typed text and shows the error", () => {
+  expect(afterSave(typed, { error: SAVE_FAILED })).toEqual({ open: true, draft: "half a thought", error: SAVE_FAILED });
+});
+
+test("a successful save clears and closes the box", () => {
+  const failed = { ...typed, error: SAVE_FAILED };
+  expect(afterSave(failed, { note: { date: "2026-11-05", text: "" } })).toEqual({ open: false, draft: "", error: null });
 });

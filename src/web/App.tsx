@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
-import { type DailyNote, saveCapture } from "./capture";
+import { afterSave, type CaptureBox, type DailyNote, saveCapture } from "./capture";
 import { isCaptureKey } from "./captureKey";
 
 // The home screen: today's daily note, and a one-line capture box opened with `n`.
 export function App() {
   const [note, setNote] = useState<DailyNote | null>(null);
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [box, setBox] = useState<CaptureBox>({ open: false, draft: "", error: null });
 
   useEffect(() => {
     fetch("/api/notes/today")
@@ -19,46 +17,37 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!isCaptureKey(e)) return;
       e.preventDefault(); // so the `n` is not typed into the box
-      setOpen(true);
+      setBox((b) => ({ ...b, open: true }));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   async function save() {
-    const result = await saveCapture(draft);
-    if ("error" in result) {
-      setError(result.error); // the box stays open with the draft in it
-      return;
-    }
-    setNote(result.note);
-    setDraft("");
-    setError(null);
-    setOpen(false);
+    const result = await saveCapture(box.draft);
+    if ("note" in result) setNote(result.note);
+    setBox((b) => afterSave(b, result));
   }
 
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 640, margin: "2rem auto", padding: "0 1rem" }}>
-      {open && (
+      {box.open && (
         <input
           type="text"
           autoFocus
           aria-label="Capture"
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            setError(null);
-          }}
+          value={box.draft}
+          onChange={(e) => setBox({ ...box, draft: e.target.value, error: null })}
           onKeyDown={(e) => {
             if (e.key === "Enter") save();
-            if (e.key === "Escape") setOpen(false);
+            if (e.key === "Escape") setBox({ ...box, open: false });
           }}
           style={{ width: "100%", boxSizing: "border-box", fontSize: "1rem", padding: "0.5rem" }}
         />
       )}
-      {open && error && (
+      {box.open && box.error && (
         <p role="alert" style={{ color: "#b00020", margin: "0.25rem 0 0" }}>
-          {error}
+          {box.error}
         </p>
       )}
       {note && (
