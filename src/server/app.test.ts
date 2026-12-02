@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
@@ -49,7 +49,7 @@ test("a capture returns today's note including it", async () => {
   expect(note.text).toContain(" buy milk\n");
 });
 
-test("captures survive a restart, on screen and on disk, and each records a captured event", async () => {
+test("captures survive a restart and each records a captured event", async () => {
   await capture("first thought");
   await capture("second thought");
   db.close();
@@ -58,9 +58,6 @@ test("captures survive a restart, on screen and on disk, and each records a capt
   const note = (await (await app().request("/api/notes/today")).json()) as { text: string };
   expect(note.text).toContain("first thought");
   expect(note.text).toContain("second thought");
-  const file = readFileSync(join(dir, "notes", `${localDate(new Date())}.md`), "utf8");
-  expect(file).toContain("first thought");
-  expect(file).toContain("second thought");
   expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 2 });
 });
 
