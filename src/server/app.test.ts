@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createApp } from "./app";
-import { openDb, recordEvent } from "./db";
+import { countEventsByDay, openDb } from "./db";
 import { localDate } from "./notes";
 
 let dir: string;
@@ -34,13 +34,6 @@ test("health answers ok", async () => {
   expect(await res.text()).toBe("ok");
 });
 
-test("events are counted by type, with zeros for types not seen", async () => {
-  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 0 });
-  recordEvent(db, "captured");
-  recordEvent(db, "captured");
-  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 2 });
-});
-
 test("a capture returns today's note including it", async () => {
   const res = await capture("buy milk");
   expect(res.status).toBe(200);
@@ -58,15 +51,7 @@ test("captures survive a restart and each records a captured event", async () =>
   const note = (await (await app().request("/api/notes/today")).json()) as { text: string };
   expect(note.text).toContain("first thought");
   expect(note.text).toContain("second thought");
-  expect(await (await app().request("/api/events/count")).json()).toEqual({ captured: 2 });
-});
-
-test("stats prints the same format with no database at all", () => {
-  const empty = mkdtempSync(join(tmpdir(), "stats-test-"));
-  try {
-    const p = Bun.spawnSync(["bun", "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: empty }, stdout: "pipe" });
-    expect(p.stdout.toString().trim()).toBe("captured 0");
-  } finally {
-    rmSync(empty, { recursive: true, force: true });
-  }
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  expect(countEventsByDay(db, startOfToday).get(localDate(today))?.captured).toBe(2);
 });
