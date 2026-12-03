@@ -22,7 +22,7 @@ test("captures append to the local day's file, one line each", () => {
   const expected = "# 2026-11-05\n\n- 09:04 first\n- 23:59 second\n";
   expect(readFileSync(join(dir, "2026-11-05.md"), "utf8")).toBe(expected);
   expect(note).toEqual({ date: "2026-11-05", text: expected });
-  expect(readDailyNote(dir, at(12, 0))).toEqual(note);
+  expect(note).toEqual(readDailyNote(dir, at(12, 0)));
 });
 
 test("reading a day with no note returns empty text and creates no file", () => {
@@ -33,4 +33,15 @@ test("reading a day with no note returns empty text and creates no file", () => 
 test("a capture with line breaks is written as one line", () => {
   appendCapture(dir, "one\ntwo\r\nthree", at(9, 0));
   expect(readFileSync(join(dir, "2026-11-05.md"), "utf8")).toBe("# 2026-11-05\n\n- 09:00 one two three\n");
+});
+
+test("an empty or whitespace-only capture writes nothing", () => {
+  expect(appendCapture(dir, "", at(9, 0))).toBeNull();
+  expect(appendCapture(dir, "   \n\t ", at(9, 0))).toBeNull();
+  expect(existsSync(join(dir, "2026-11-05.md"))).toBe(false);
+});
+
+test("a capture is written without surrounding whitespace", () => {
+  appendCapture(dir, "  hi \n", at(9, 0));
+  expect(readFileSync(join(dir, "2026-11-05.md"), "utf8")).toBe("# 2026-11-05\n\n- 09:00 hi\n");
 });

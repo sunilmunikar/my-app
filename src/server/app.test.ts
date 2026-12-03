@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
@@ -54,4 +54,20 @@ test("captures survive a restart and each records a captured event", async () =>
   const today = new Date();
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   expect(countEventsByDay(db, startOfToday).get(localDate(today))?.captured).toBe(2);
+});
+
+test("an empty capture is refused and records no event", async () => {
+  for (const text of ["", "  \n "]) {
+    const res = await capture(text);
+    expect(res.status).toBe(400);
+    expect(typeof ((await res.json()) as { error: unknown }).error).toBe("string");
+  }
+  expect(countEventsByDay(db, new Date(0)).size).toBe(0); // no event on any day
+});
+
+test("a capture that cannot be written fails and records no event", async () => {
+  writeFileSync(join(dir, "notes"), ""); // a file where the notes folder should be
+  const res = await capture("lost?");
+  expect(res.status).toBe(500);
+  expect(countEventsByDay(db, new Date(0)).size).toBe(0); // no event on any day
 });
