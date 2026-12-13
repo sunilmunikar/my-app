@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { afterSave, type CaptureBox, type DailyNote, saveCapture } from "./capture";
+import { afterSave, type CaptureBox, captureSaver, type DailyNote } from "./capture";
 import { isCaptureKey } from "./captureKey";
+
+// One saver for the page, outside the component, so re-renders never make a second in-flight flag.
+const sendCapture = captureSaver();
 
 // The home screen: today's daily note, and a one-line capture box opened with `n`.
 export function App() {
@@ -24,9 +27,11 @@ export function App() {
   }, []);
 
   async function save() {
-    const result = await saveCapture(box.draft);
+    const sent = box.draft;
+    const result = await sendCapture(sent);
+    if (result === null) return; // a save is already in flight
     if ("note" in result) setNote(result.note);
-    setBox((b) => afterSave(b, result));
+    setBox((b) => afterSave(b, sent, result));
   }
 
   return (
