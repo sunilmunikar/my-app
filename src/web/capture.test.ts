@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { afterSave, SAVE_FAILED, saveCapture } from "./capture";
+import { afterSave, captureSaver, SAVE_FAILED, saveCapture } from "./capture";
 
 const answering = (res: Response) => async () => res;
 
@@ -28,10 +28,68 @@ test("a request that never reaches the server shows the generic error, not a thr
 const typed = { open: true, draft: "half a thought", error: null };
 
 test("a failed save keeps the box open with the typed text and shows the error", () => {
-  expect(afterSave(typed, { error: SAVE_FAILED })).toEqual({ open: true, draft: "half a thought", error: SAVE_FAILED });
+  expect(afterSave(typed, "half a thought", { error: SAVE_FAILED })).toEqual({ open: true, draft: "half a thought", error: SAVE_FAILED });
 });
 
 test("a successful save clears and closes the box", () => {
   const failed = { ...typed, error: SAVE_FAILED };
-  expect(afterSave(failed, { note: { date: "2026-11-05", text: "" } })).toEqual({ open: false, draft: "", error: null });
+  expect(afterSave(failed, "half a thought", { note: { date: "2026-11-05", text: "" } })).toEqual({ open: false, draft: "", error: null });
+});
+
+const note = { date: "2026-11-05", text: "# 2026-11-05\n\n- 09:00 first thought\n" };
+
+test("a second save while one is in flight sends nothing", async () => {
+  let calls = 0;
+  let release!: (r: Response) => void;
+  const pending = () => {
+    calls++;
+    return new Promise<Response>((r) => (release = r));
+  };
+  const save = captureSaver(pending);
+  const first = save("first thought");
+  expect(await save("first thought")).toBeNull();
+  expect(calls).toBe(1);
+  release(Response.json(note));
+  expect(await first).toEqual({ note });
+});
+
+test("after a save returns, the next one is sent", async () => {
+  let calls = 0;
+  const save = captureSaver(async () => {
+    calls++;
+    return Response.json(note);
+  });
+  await save("one");
+  expect(await save("two")).toEqual({ note });
+  expect(calls).toBe(2);
+});
+
+test("after a save fails, the next one is sent", async () => {
+  let calls = 0;
+  const save = captureSaver(async () => {
+    calls++;
+    throw new TypeError("fetch failed");
+  });
+  await save("one");
+  expect(await save("one")).toEqual({ error: SAVE_FAILED });
+  expect(calls).toBe(2);
+});
+
+test("text typed while a save was in flight stays in the box, without the saved part", () => {
+  const box = { open: true, draft: "first thought more", error: null };
+  expect(afterSave(box, "first thought", { note })).toEqual({ open: true, draft: "more", error: null });
+});
+
+test("a draft edited while a save was in flight is kept whole", () => {
+  const box = { open: true, draft: "something else", error: null };
+  expect(afterSave(box, "first", { note })).toEqual({ open: true, draft: "something else", error: null });
+});
+
+test("a failed save keeps text typed while it was in flight", () => {
+  const box = { open: true, draft: "first thought more", error: null };
+  expect(afterSave(box, "first thought", { error: SAVE_FAILED })).toEqual({
+    open: true,
+    draft: "first thought more",
+    error: SAVE_FAILED,
+  });
 });
